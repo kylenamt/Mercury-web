@@ -19,6 +19,10 @@ npm test         # engine tests
 To publish, put the `public/` folder on any static host that uses HTTPS. No special
 headers are needed. Turn on gzip or Brotli for `.json`, `.bin` and `.wasm` files.
 
+For GitHub Pages, commit your changes and run `npm run deploy`. It pushes `public/` to
+the `gh-pages` branch. Keep `public/.nojekyll`: without it, Pages skips files whose names
+start with an underscore.
+
 ## How it works
 
 ```

@@ -9,6 +9,7 @@
     "sync": "node scripts/sync-from-plugin.mjs",
     "build": "node scripts/build-wasm.mjs",
     "start": "node scripts/serve.mjs",
+    "deploy": "git subtree push --prefix public origin gh-pages",
     "test": "node --test test/*.test.mjs",
     "test:native": "node scripts/compare-native.mjs"
   }
