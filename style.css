@@ -104,7 +104,7 @@ dialog h2 { margin: 0; font: 500 14px var(--mono); }
   .field { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 460px); }
   #corners { grid-template-columns: minmax(0, 1fr); }
 }
-@media (min-width: 761px) and (max-height: 800px) {
+@media (min-width: 761px) and (max-height: 840px) {
   button, .button, select { padding-block: 5px; }
   .lcd { padding-block: 5px; }
   .side, #corners { gap: 7px; }
