@@ -1,0 +1,5 @@
+{
+  "repository": "https://github.com/kylenamt/AllAmpsOnMePlugin",
+  "commit": "6538c681296a4c50ae6aa6417dd00f6de9a8cd14",
+  "model": "delta_a2_tanh_r32_512_v2"
+}

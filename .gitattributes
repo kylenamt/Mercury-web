@@ -1,0 +1,4 @@
+*.wasm binary
+*.bin binary
+engine/vendor/** -text
+public/models/** -text

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mercury: morph between guitar amps in your browser</title>
+<meta name="description" content="Run your own guitar DI through Mercury, a neural amp plugin that morphs between amp captures. Your audio stays on your computer.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2315181b'/><rect x='5' y='5' width='6' height='6' fill='%232fbfc9'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="panel" id="panel">
+  <header>
+    <h1>MERCURY</h1>
+    <p id="status" class="lcd" role="status">Loading model…</p>
+  </header>
+
+  <section class="card source" id="drop" aria-label="Your audio">
+    <div class="source-row">
+      <button id="play" class="primary" disabled>Play</button>
+      <div class="file">
+        <strong id="fileName">Loading sample…</strong>
+        <span id="time">0:00 / 0:00</span>
+      </div>
+      <select id="sample" aria-label="Guitar sample">
+        <option value="" hidden>Your file</option>
+        <option value="mayer">Mayer</option>
+        <option value="pop-punk">Pop Punk</option>
+        <option value="jazz-hop">Jazz Hop</option>
+        <option value="groove-thrash">Groove Thrash</option>
+        <option value="slide-lead">Slide Lead</option>
+      </select>
+      <label class="button">Upload DI<input id="file" type="file" accept="audio/*,.wav,.flac,.aif,.aiff,.mp3,.m4a,.ogg"></label>
+      <button id="download" disabled>Download WAV</button>
+    </div>
+    <canvas id="wave" tabindex="0" role="slider" aria-label="Playback position" aria-valuemin="0"></canvas>
+    <div class="source-row small">
+      <label class="switch"><input type="checkbox" id="amp" checked><i></i>Amp on</label>
+      <label class="switch"><input type="checkbox" id="loop" checked><i></i>Loop</label>
+      <span class="meter" aria-hidden="true"><b id="meter"></b></span>
+      <span class="hint">Drop a dry guitar recording here. It is processed on your computer and never uploaded.</span>
+    </div>
+  </section>
+
+  <p id="message" role="alert" hidden></p>
+
+  <section class="field">
+    <canvas id="pad" tabindex="0" role="application" aria-label="Morph pad. Use the arrow keys to move between the four amps."></canvas>
+    <div class="side">
+      <div id="corners"></div>
+      <div class="card options">
+        <label>Range<input type="range" id="range" min="0.1" max="1" step="0.05" value="0.5"><output id="rangeOut"></output></label>
+        <label>Smooth<input type="range" id="smooth" min="2" max="120" step="1" value="18"><output id="smoothOut"></output></label>
+        <label class="switch wide">Slerp<input type="checkbox" id="slerp" checked><i></i></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card knobs" id="knobs" aria-label="Tone">
+    <div class="stage">
+      <label class="switch"><span>EQ</span><input type="checkbox" id="stage" checked aria-label="Use core knobs instead of EQ"><i></i><span>Core</span></label>
+      <button id="reset">Reset</button>
+    </div>
+  </section>
+
+  <section class="card cab" aria-label="Cabinet">
+    <span class="tag">CAB IR</span>
+    <strong id="cabName"></strong>
+    <label class="button">Load IR<input id="ir" type="file" accept="audio/*,.wav,.aif,.aiff"></label>
+    <button id="cabDefault" hidden>Use default</button>
+    <label class="switch"><input type="checkbox" id="cabOn" checked aria-label="Cabinet on"><i></i></label>
+  </section>
+</main>
+<footer>
+  Browser demo of the <a href="https://github.com/kylenamt/AllAmpsOnMePlugin">Mercury plugin</a>.
+  <a href="https://github.com/kylenamt/Mercury-web">Source code</a>, GPL-3.0.
+  Amp names describe what was captured.
+  Guitar samples from <a href="https://github.com/tone-3000/nam-wasm/tree/main/library/inputs">TONE3000</a> (<a href="audio/LICENSE.txt">MIT</a>);
+  Groove Thrash by <a href="https://www.tone3000.com/pipppriss">pipppriss</a>.
+</footer>
+
+<dialog id="library">
+  <form method="dialog"><h2 id="libraryTitle"></h2><button aria-label="Close">✕</button></form>
+  <input id="search" type="search" placeholder="Search 760 amp captures" aria-label="Search amps" autocomplete="off">
+  <ul id="list"></ul>
+</dialog>
+</body>
+</html>
