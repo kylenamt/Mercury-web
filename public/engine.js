@@ -12,6 +12,18 @@ export const defaultState = () => ({
   input: 0, output: 0, cabOn: true,
 });
 
+// Downloads the model and starts an engine; for the workers.
+export async function loadEngine() {
+  const get = async (name, as) => {
+    const res = await fetch(new URL(`./models/${name}`, import.meta.url));
+    if (!res.ok) throw new Error(`Could not download ${name} (${res.status})`);
+    return res[as]();
+  };
+  const [bundle, knobs, bin, catalogue] = await Promise.all([
+    get('bundle.json', 'text'), get('knobs.json', 'text'), get('profiles.bin', 'arrayBuffer'), get('profiles.json', 'json')]);
+  return Engine.create({ bundle, knobs, embeddings: new Float32Array(bin), count: catalogue.names.length });
+}
+
 export class Engine {
   // files: { bundle: string, knobs: string, embeddings: Float32Array, count: number }
   static async create(files) {

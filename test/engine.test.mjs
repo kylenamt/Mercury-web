@@ -4,6 +4,7 @@ import { defaultState } from '../public/engine.js';
 import { sampleRiff, syntheticCab } from '../public/samples.js';
 import { catalogue, files, newEngine, profile } from './load.mjs';
 import { Engine } from '../public/engine.js';
+import { CEILING, Limiter, TARGET, limit, loudness, makeProbe, measureLevel, toGain } from '../public/level.js';
 
 const clean = profile('64 Princeton Clean - Vol 4, Tone 4'), lead = profile('CH2 - high gain');
 const input = sampleRiff().subarray(0, 48000);
@@ -70,4 +71,40 @@ test('splitting the render into pieces does not change it', () => {
 test('bad input is reported, not played', async () => {
   assert.equal(engine.setCab(new Float32Array(100)), false);
   await assert.rejects(Engine.create({ ...files, bundle: '{}' }), /./);
+});
+
+test('loudness matches the BS.1770 reference tone and ignores pauses', () => {
+  const tone = Float32Array.from({ length: 96000 }, (_, i) => Math.sin((2 * Math.PI * 997 * i) / 48000));
+  assert.ok(Math.abs(loudness(tone) + 3.01) < 0.05); // full-scale sine, one channel
+  const paused = new Float32Array(480000);
+  paused.set(tone);
+  assert.ok(Math.abs(loudness(paused) - loudness(tone)) < 1);
+  assert.equal(loudness(new Float32Array(48000)), -Infinity);
+});
+
+test('auto level brings different amps to the same loudness', () => {
+  const probe = makeProbe(input);
+  engine.setCab(null);
+  for (const amp of [clean, lead]) {
+    const s = state({ corners: [amp, -1, -1, -1], y: 0 });
+    const gain = toGain(measureLevel(engine, s, probe));
+    assert.ok(Math.abs(loudness(render(s).map((v) => v * gain)) - TARGET) < 1.5);
+  }
+  assert.equal(measureLevel(engine, state(), new Float32Array(20000)) <= 18, true);
+  assert.equal(makeProbe(new Float32Array(10)).length, 7210);
+});
+
+test('the limiter holds the ceiling and leaves quieter audio alone', () => {
+  let seed = 1;
+  const noise = Float32Array.from({ length: 48000 }, (_, i) => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed / 2147483648 - 1) * (i % 9000 < 3000 ? 6 : 0.5);
+  });
+  assert.ok(limit(noise).every((v) => Math.abs(v) <= CEILING + 1e-6));
+  const quiet = noise.map((v) => v * 0.1);
+  assert.deepEqual(limit(quiet), quiet);
+  const l = new Limiter(); // transparent again once a peak has passed
+  l.next(5);
+  for (let i = 0; i < 96000; i++) l.next(0.1);
+  assert.equal(l.next(0.1), Math.fround(0.1));
 });

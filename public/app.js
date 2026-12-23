@@ -1,5 +1,6 @@
 import { Live, RATE, decodeAudio, decodeIr, encodeWav, renderFile } from './audio.js';
 import { CORNERS, Knob, Pad, fitCanvas, weights } from './controls.js';
+import { CEILING } from './level.js';
 import { sampleRiff, syntheticCab } from './samples.js';
 
 const $ = (id) => document.getElementById(id);
@@ -239,6 +240,11 @@ addEventListener('keydown', (e) => {
 $('loop').onchange = (e) => live.setLoop(e.target.checked);
 $('amp').onchange = (e) => live.setMix(e.target.checked ? 1 : 0);
 
+$('autoLevel').onchange = (e) => live.setAutoLevel(e.target.checked);
+live.addEventListener('level', ({ detail }) => {
+  $('levelLabel').title = `Evens out the volume between amps. Now ${detail.db > 0 ? '+' : ''}${detail.db.toFixed(1)} dB.`;
+});
+
 let starvedAt = [];
 live.addEventListener('meter', ({ detail }) => {
   if (!live.playing) return;
@@ -246,7 +252,7 @@ live.addEventListener('meter', ({ detail }) => {
   drawWave();
   const level = Math.max(0, 1 + (20 * Math.log10(Math.max(detail.peak, 1e-6))) / 48);
   $('meter').style.transform = `scaleX(${Math.min(1, level)})`;
-  $('meter').classList.toggle('clip', detail.peak >= 1);
+  $('meter').classList.toggle('clip', detail.peak >= CEILING);
   if (detail.starved) {
     const now = performance.now();
     starvedAt = [...starvedAt.filter((t) => now - t < 10000), now];
@@ -296,7 +302,7 @@ $('download').onclick = () => attempt(async () => {
   $('download').disabled = true;
   const name = fileName.replace(/\.[^.]+$/, '');
   try {
-    const out = await renderFile({ state: structuredClone(state), cab, audio },
+    const out = await renderFile({ state: structuredClone(state), cab, audio, autoLevel: $('autoLevel').checked },
       (v) => { $('download').textContent = `Rendering ${Math.round(v * 100)}%`; });
     const { blob, gainDb } = encodeWav(out);
     const url = URL.createObjectURL(blob);
@@ -324,9 +330,10 @@ try {
   await live.ready;
   await firstSample;
   ready = true;
-  live.set(state);
   const firstCab = await defaultCab;
   if (!cab) await useCab(firstCab.samples, firstCab.name); // unless the visitor already loaded one
+  live.set(state);
+  await live.levelled; // so the first note already plays at the right level
   $('status').textContent = 'DELTA A2 TANH 512 V2';
   $('play').disabled = $('download').disabled = false;
 } catch (e) {

@@ -1,24 +1,14 @@
 // Runs the engine off the main thread. Two uses, one file:
 //  - live: keeps a short queue of rendered audio ahead of the player (player.js)
 //  - export: renders the whole file once and sends it back
-import { Engine } from './engine.js';
+import { loadEngine } from './engine.js';
+import { limit, makeProbe, measureLevel, toGain } from './level.js';
 
 const CHUNK = 512;
 let engine, input, player;
 let ahead = 4096;          // frames kept rendered in front of the player (~85 ms)
 let playing = false, loop = true;
 let pos = 0, generation = 0, sent = 0, consumed = 0;
-
-async function load() {
-  const get = async (name, as) => {
-    const res = await fetch(new URL(`./models/${name}`, import.meta.url));
-    if (!res.ok) throw new Error(`Could not download ${name} (${res.status})`);
-    return res[as]();
-  };
-  const [bundle, knobs, bin, catalogue] = await Promise.all([
-    get('bundle.json', 'text'), get('knobs.json', 'text'), get('profiles.bin', 'arrayBuffer'), get('profiles.json', 'json')]);
-  engine = await Engine.create({ bundle, knobs, embeddings: new Float32Array(bin), count: catalogue.names.length });
-}
 
 function fill() {
   if (!playing || !input) return;
@@ -44,17 +34,20 @@ function onPlayer({ data }) {
   fill();
 }
 
-async function exportFile({ state, cab, audio }) {
-  await load();
-  engine.set(state);
+async function exportFile({ state, cab, audio, autoLevel }) {
+  engine = await loadEngine();
   engine.setCab(cab);
+  const gain = autoLevel ? toGain(measureLevel(engine, state, makeProbe(audio))) : 1;
+  engine.set(state);
   engine.prepare();
-  const out = new Float32Array(audio.length);
+  let out = new Float32Array(audio.length);
   const step = 48000;
   for (let i = 0; i < out.length; i += step) {
     engine.render(audio, i, out.subarray(i, Math.min(i + step, out.length)));
     postMessage({ type: 'progress', value: Math.min(1, (i + step) / out.length) });
   }
+  // Without auto level the file keeps its peaks; encodeWav turns it down if it would clip.
+  if (autoLevel) out = limit(out.map((v) => v * gain));
   postMessage({ type: 'done', audio: out }, [out.buffer]);
 }
 
@@ -62,7 +55,7 @@ const handlers = {
   async init(d) {
     player = d.port;
     player.onmessage = onPlayer;
-    await load();
+    engine = await loadEngine();
     postMessage({ type: 'ready' });
   },
   set(d) {

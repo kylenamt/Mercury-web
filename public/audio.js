@@ -1,3 +1,5 @@
+import { makeProbe, toGain } from './level.js';
+
 // Decoding, live playback and export. Knows nothing about the page.
 export const RATE = 48000;
 export const MAX_MINUTES = 10;
@@ -30,6 +32,9 @@ export class Live extends EventTarget {
   #cabId = 0;
   #cabs = new Map();
   #mix = 1;
+  #leveler = new Worker(new URL('./level-worker.js', import.meta.url), { type: 'module' });
+  #db = 0;
+  #autoLevel = true;
   playing = false;
 
   constructor() {
@@ -45,20 +50,39 @@ export class Live extends EventTarget {
       };
       this.#worker.onerror = (e) => fail(new Error(e.message || 'The audio engine could not start in this browser.'));
     });
+    // Settles on the first measurement. If measuring fails, playback goes on without it.
+    this.levelled = new Promise((ok) => {
+      this.#leveler.onmessage = ({ data }) => {
+        ok();
+        if (data.type === 'level') { this.#db = data.db; this.#sendLevel(); this.#emit(data); }
+        else console.warn('Auto level:', data.message);
+      };
+      this.#leveler.onerror = () => ok();
+    });
     this.#worker.postMessage({ type: 'init', port: this.#channel.port1 }, [this.#channel.port1]);
   }
 
   #emit(detail) { this.dispatchEvent(new CustomEvent(detail.type, { detail })); }
 
-  set(state) { this.#worker.postMessage({ type: 'set', state }); }
-  setAudio(samples) { this.#worker.postMessage({ type: 'audio', samples }); }
+  set(state) {
+    this.#worker.postMessage({ type: 'set', state });
+    this.#leveler.postMessage({ type: 'set', state });
+  }
+  setAudio(samples) {
+    this.#worker.postMessage({ type: 'audio', samples });
+    this.#leveler.postMessage({ type: 'audio', probe: makeProbe(samples) });
+  }
   setLoop(on) { this.#worker.postMessage({ type: 'loop', on }); }
   setCab(samples) {
     const id = ++this.#cabId;
     this.#worker.postMessage({ type: 'cab', id, samples });
+    this.#leveler.postMessage({ type: 'cab', samples });
     return new Promise((ok) => this.#cabs.set(id, ok));
   }
   setMix(value) { this.#mix = value; this.node?.port.postMessage({ type: 'mix', value }); }
+
+  setAutoLevel(on) { this.#autoLevel = on; this.#sendLevel(); }
+  #sendLevel() { this.node?.port.postMessage({ type: 'level', value: this.#autoLevel ? toGain(this.#db) : 1 }); }
 
   // Browsers only allow sound after a click, so the audio context starts here.
   async #start() {
@@ -66,9 +90,13 @@ export class Live extends EventTarget {
     await this.ctx.audioWorklet.addModule(new URL('./player.js', import.meta.url));
     this.node = new AudioWorkletNode(this.ctx, 'mercury-player', { numberOfInputs: 0, outputChannelCount: [2] });
     this.node.port.postMessage({ type: 'worker', port: this.#channel.port2 }, [this.#channel.port2]);
-    this.node.port.onmessage = ({ data }) => { if (data.generation === this.#generation) this.#emit(data); };
+    this.node.port.onmessage = ({ data }) => { 
+      if (data.starved) this.#leveler.postMessage({ type: 'busy' });
+      if (data.generation === this.#generation) this.#emit(data);
+    };
     this.node.connect(this.ctx.destination);
     this.setMix(this.#mix);
+    this.#sendLevel();
   }
 
   async play(pos) {

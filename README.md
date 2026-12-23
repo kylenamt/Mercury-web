@@ -33,17 +33,24 @@ The worker renders about 85 ms ahead of what you hear, so a busy page does not c
 gaps. On a slow device it buffers further ahead, up to about 0.7 s. Downloads are
 rendered in a second worker.
 
+Auto level keeps every amp and blend at a similar volume. When a setting changes,
+`level-worker.js` renders the loudest second of the clip in the background, measures its
+loudness (ITU-R BS.1770) and sends the player one gain towards -18 LUFS. The gain does not
+follow the notes, so dynamics are kept. A limiter after it stops peaks above -1 dBFS.
+
 | path | what it is |
 |---|---|
 | `engine/mercury_web.cpp` | the signal chain: input gain, morph engine, EQ, cab, output gain |
 | `engine/vendor/` | DSP copied from the plugin; `SOURCE.json` names the commit. Do not edit here |
 | `public/engine.js` | JavaScript wrapper around the WebAssembly engine |
+| `public/level.js` | loudness measurement, auto level and the safety limiter |
 | `public/models/` | the Delta A2 Tanh 512 v2 model, its core knobs and amp catalogue |
 | `public/audio/` | the guitar samples in the menu, from TONE3000, and the default cab IR |
 | `public/samples.js` | a fallback speaker and riff, both generated in code |
 
 ## Differences from the plugin
 
+- Auto level and the safety limiter exist only here.
 - One model, and no profile pasting or `.nam` export.
 - Audio always runs at 48 kHz; the browser resamples other files.
 - A cab IR (Marshall 1960 4x12, by Airsong) is on by default, because the captures are
